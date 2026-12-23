@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#11130f">
+    <meta name="description" content="Undercover — le jeu de mots, de bluff et de regards en coin.">
+    <title>Undercover — Les mots ne mentent pas</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Undercover, accueil">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>UNDER<span class="brand-light">COVER</span></span>
+        </a>
+        <div class="topbar-right">
+          <span class="offline-label"><span></span> JEU LOCAL</span>
+          <button class="icon-button help-button" id="help-button" aria-label="Afficher les règles" title="Les règles">?</button>
+        </div>
+      </header>
+
+      <main id="app" class="main-content"></main>
+
+      <footer class="footer">
+        <span>UN JEU DE MOTS &amp; DE MAUVAIS FOI</span>
+        <span>FAIT POUR ÊTRE JOUÉ ENSEMBLE <span class="footer-star">✳</span></span>
+      </footer>
+    </div>
+    <dialog id="rules-dialog" class="rules-dialog">
+      <form method="dialog">
+        <button class="dialog-close" aria-label="Fermer">×</button>
+        <span class="eyebrow">LES RÈGLES, EN BREF</span>
+        <h2>Un mot. Plusieurs versions.</h2>
+        <p>Les citoyens connaissent le mot blanc. Les Undercover reçoivent un mot noir, presque pareil. Monsieur Blanc, lui, n'a aucun mot.</p>
+        <p>Chacun donne un indice à tour de rôle. Restez vagues si vous êtes perdu, précis si vous cherchez l'intrus. Après la discussion, comptez les voix et choisissez la personne à éliminer.</p>
+        <p>Les citoyens gagnent en éliminant les intrus. Les Undercover gagnent quand ils sont aussi nombreux que les citoyens. Monsieur Blanc peut tenter de deviner le mot des citoyens en sortant.</p>
+        <p>Après une élimination, un joueur sorti peut ouvrir le mode fantôme pour découvrir tous les rôles et les mots. À utiliser à l’écart des joueurs encore en jeu.</p>
+        <p>À la victoire : citoyens +2 points, Undercover +3, Monsieur Blanc +4 s'il devine le mot. Le classement reste enregistré sur cet appareil.</p>
+        <button class="button button-primary dialog-ok">C'est compris</button>
+      </form>
+    </dialog>
+    <dialog id="elimination-dialog" class="rules-dialog elimination-dialog" aria-labelledby="elimination-title">
+      <form method="dialog">
+        <button class="dialog-close" aria-label="Fermer">×</button>
+        <span class="eyebrow">Confirmation du vote</span>
+        <h2 id="elimination-title">Éliminer ce joueur ?</h2>
+        <p id="elimination-copy">Confirmez votre choix après avoir compté les voix.</p>
+        <div class="game-actions">
+          <button class="button button-quiet" value="cancel">Annuler</button>
+          <button class="button button-primary" type="button" id="confirm-elimination">Oui, éliminer</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="app.js"></script>
+  </body>
+</html>
