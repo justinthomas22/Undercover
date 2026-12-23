@@ -16,7 +16,8 @@
           <span>UNDER<span class="brand-light">COVER</span></span>
         </a>
         <div class="topbar-right">
-          <span class="offline-label"><span></span> JEU LOCAL</span>
+          <span class="offline-label"><span id="connection-dot"></span><span id="connection-status">JEU LOCAL</span></span>
+          <button class="button button-secondary account-button" id="account-button">Connexion</button>
           <button class="icon-button help-button" id="help-button" aria-label="Afficher les règles" title="Les règles">?</button>
         </div>
       </header>
@@ -37,9 +38,16 @@
         <p>Chacun donne un indice à tour de rôle. Restez vagues si vous êtes perdu, précis si vous cherchez l'intrus. Après la discussion, comptez les voix et choisissez la personne à éliminer.</p>
         <p>Les citoyens gagnent en éliminant les intrus. Les Undercover gagnent quand ils sont aussi nombreux que les citoyens. Monsieur Blanc peut tenter de deviner le mot des citoyens en sortant.</p>
         <p>Après une élimination, un joueur sorti peut ouvrir le mode fantôme pour découvrir tous les rôles et les mots. À utiliser à l’écart des joueurs encore en jeu.</p>
+        <p>Tu peux créer un compte pour enregistrer tes propres paires de mots privées et les inclure dans la pioche.</p>
         <p>À la victoire : citoyens +2 points, Undercover +3, Monsieur Blanc +4 s'il devine le mot. Le classement reste enregistré sur cet appareil.</p>
         <button class="button button-primary dialog-ok">C'est compris</button>
       </form>
+    </dialog>
+    <dialog id="account-dialog" class="rules-dialog account-dialog" aria-labelledby="account-title">
+      <button class="dialog-close" id="account-close" aria-label="Fermer">×</button>
+      <span class="eyebrow">Ton espace personnel</span>
+      <h2 id="account-title">Connecte tes mots.</h2>
+      <div id="account-content"></div>
     </dialog>
     <dialog id="elimination-dialog" class="rules-dialog elimination-dialog" aria-labelledby="elimination-title">
       <form method="dialog">
@@ -53,6 +61,7 @@
         </div>
       </form>
     </dialog>
+    <script src="supabase-config.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

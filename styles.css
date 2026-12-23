@@ -65,7 +65,9 @@ button:focus-visible, input:focus-visible, select:focus-visible {
   letter-spacing: .11em;
 }
 .offline-label { color: var(--muted); font-size: 10px; display: flex; align-items: center; gap: 8px; }
-.offline-label span { width: 6px; height: 6px; background: var(--lime); border-radius: 50%; box-shadow: 0 0 11px #d3f36b80; }
+.offline-label > span:first-child { width: 6px; height: 6px; flex: 0 0 6px; background: var(--lime); border-radius: 50%; box-shadow: 0 0 11px #d3f36b80; }
+#connection-dot.disconnected { background: var(--orange); box-shadow: 0 0 9px #f08a6270; }
+.account-button { min-height: 31px; padding: 0 11px; font-size: 9px; }
 .icon-button {
   border: 1px solid var(--line); background: transparent; color: var(--muted);
   width: 31px; height: 31px; display: grid; place-items: center; border-radius: 50%;
@@ -160,6 +162,30 @@ h1, h2, h3, p { margin-top: 0; }
 .category-row { display: flex; justify-content: space-between; align-items: center; margin: 0 17px 18px; }
 .category-row span { color: var(--muted-2); font: 9px var(--mono); text-transform: uppercase; letter-spacing: .1em; }
 .category-row select { max-width: 145px; color: var(--ink); background: #151712; border: 1px solid var(--line); padding: 7px 9px; border-radius: 4px; font-size: 10px; }
+.custom-word-panel { margin: 0 17px 17px; padding: 12px; background: #151712; border: 1px solid var(--line); border-radius: 5px; }
+.custom-word-panel p { margin: 6px 0 10px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+.custom-word-panel .button { min-height: 34px; padding: 0 11px; font-size: 9px; }
+.custom-toggle { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: var(--ink); font-size: 10px; }
+.custom-toggle input { accent-color: var(--lime); }
+.custom-word-details { border-top: 1px solid var(--line); padding-top: 10px; }
+.custom-word-details summary { color: var(--lime); font-size: 10px; cursor: pointer; }
+.custom-word-form { display: grid; gap: 7px; margin-top: 11px; }
+.custom-word-form .text-input { width: 100%; height: 37px; flex: initial; font-size: 11px; }
+.custom-word-form textarea.text-input { min-height: 58px; padding-top: 9px; resize: vertical; }
+.custom-pair-list { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; margin: 10px 0; }
+.custom-pair-row { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
+.custom-pair-row strong { color: var(--ink); font-weight: 500; }
+.custom-pair-row .remove-player { flex: 0 0 24px; margin-left: auto; }
+.account-form { display: grid; gap: 11px; margin-top: 18px; }
+.account-form label { display: grid; gap: 6px; color: var(--muted); font-size: 10px; }
+.account-form .text-input { width: 100%; flex: initial; }
+.account-status { color: #b7c98a; background: #20271a; border: 1px solid #39472b; padding: 10px; border-radius: 4px; font-size: 11px; line-height: 1.5; }
+.account-error { color: #ffc0a6; background: #2a211b; border: 1px solid #493329; padding: 10px; border-radius: 4px; font-size: 11px; line-height: 1.5; }
+.account-switch { display: block; margin: 13px auto 0; padding: 5px; color: var(--muted); border: 0; background: none; font-size: 10px; cursor: pointer; }
+.account-switch:hover { color: var(--lime); }
+.account-email { color: var(--lime); font-size: 12px; overflow-wrap: anywhere; }
+.config-note { color: var(--muted); font-size: 11px; line-height: 1.7; }
+.config-note code { color: var(--lime); font: 10px var(--mono); }
 .role-legend { padding: 15px 19px; background: #151712; border-top: 1px solid var(--line); }
 .legend-title { color: var(--muted-2); font: 9px var(--mono); text-transform: uppercase; letter-spacing: .1em; margin-bottom: 12px; }
 .legend-items { display: flex; flex-wrap: wrap; gap: 10px 18px; }
@@ -282,7 +308,8 @@ h1, h2, h3, p { margin-top: 0; }
   .topbar { height: 68px; }
   .brand { font-size: 13px; }
   .offline-label { font-size: 8px; }
-  .topbar-right { gap: 12px; }
+  .topbar-right { gap: 8px; }
+  .account-button { padding: 0 8px; font-size: 8px; }
   .hero-stamp { display: none; }
   .hero h1 { max-width: none; font-size: 47px; }
   .hero-copy { font-size: 12px; }

@@ -161,6 +161,8 @@ const WORD_PAIRS = [
 const DEFAULT_PLAYERS = ['Alice', 'Bilal', 'Chloé', 'Noé'];
 const PLAYED_PAIRS_KEY = 'undercover-played-word-pairs-v1';
 const SCORE_STORAGE_KEY = 'undercover-player-scores-v1';
+const supabaseConfig = window.UNDERCOVER_SUPABASE_CONFIG || {};
+let supabaseClient = null;
 function loadPlayedPairKeys() {
   try {
     const saved = localStorage.getItem(PLAYED_PAIRS_KEY);
@@ -197,7 +199,20 @@ const state = {
   timer: null,
   seconds: 90,
   playedPairKeys: loadPlayedPairKeys(),
-  scores: loadPlayerScores()
+  scores: loadPlayerScores(),
+  user: null,
+  authMode: 'signin',
+  authMessage: '',
+  authError: '',
+  authBusy: false,
+  cloudError: '',
+  cloudLoading: false,
+  customPairs: [],
+  includeCustomWords: true,
+  customWordsLoading: false,
+  customWordError: '',
+  customDetailsOpen: false,
+  customWordDraft: { white: '', black: '', category: 'Mes mots', note: '' }
 };
 
 const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (char) => ({
@@ -214,7 +229,15 @@ const shuffle = (items) => {
 };
 const alivePlayers = () => state.game.players.filter((player) => player.alive);
 const playerById = (id) => state.game.players.find((player) => player.id === Number(id));
-const pairKey = (pair) => `${pair.category}|${pair.white}|${pair.black}`;
+const pairKey = (pair) => `${pair.category}|${pair.white}|${pair.black}${pair.id ? `|${pair.id}` : ''}`;
+const hasSupabaseConfig = () => Boolean(supabaseConfig.url && supabaseConfig.publishableKey);
+
+function getSelectableWordPairs() {
+  if (state.category === 'Mes mots') return state.customPairs;
+  const personalPairs = state.user && state.includeCustomWords ? state.customPairs : [];
+  const pairs = [...WORD_PAIRS, ...personalPairs];
+  return state.category === 'Toutes' ? pairs : pairs.filter((pair) => pair.category === state.category);
+}
 
 function drawWordPair(pairs) {
   let candidates = pairs.filter((pair) => !state.playedPairKeys.has(pairKey(pair)));
@@ -259,12 +282,317 @@ function awardPoints() {
   savePlayerScores();
 }
 
+function updateAccountButton() {
+  const status = document.querySelector('#connection-status');
+  const dot = document.querySelector('#connection-dot');
+  const button = document.querySelector('#account-button');
+  if (!status || !dot || !button) return;
+  status.textContent = state.user ? 'COMPTE CONNECTÉ'
+    : state.cloudLoading ? 'CHARGEMENT…'
+      : supabaseClient ? 'CLOUD PRÊT' : hasSupabaseConfig() ? 'CLOUD INDISPONIBLE' : 'MODE LOCAL';
+  dot.classList.toggle('disconnected', !state.user && !supabaseClient);
+  button.textContent = state.user ? 'Mon compte' : 'Connexion';
+}
+
+function refreshVisibleView() {
+  if (state.phase === 'setup') renderSetup();
+  else render();
+}
+
+function renderAccountDialog() {
+  const content = document.querySelector('#account-content');
+  if (!hasSupabaseConfig()) {
+    content.innerHTML = `<p class="config-note">Les comptes cloud ne sont pas encore configurés. Renseigne l’URL du projet et sa clé publique dans <code>supabase-config.js</code>, puis suis les étapes de <code>SUPABASE_SETUP.md</code>.</p>
+      <p class="config-note">Le jeu et son dictionnaire restent disponibles sans compte.</p>`;
+    return;
+  }
+  if (!supabaseClient) {
+    if (state.cloudLoading) {
+      content.innerHTML = '<p class="account-status">Connexion au service de comptes…</p>';
+      return;
+    }
+    content.innerHTML = `<p class="account-error">${escapeHTML(state.cloudError || 'Le client Supabase ne s’est pas chargé. Vérifie ta connexion internet puis recharge la page.')}</p>`;
+    return;
+  }
+  if (state.user) {
+    content.innerHTML = `<p>Connecté·e en tant que</p><p class="account-email">${escapeHTML(state.user.email || 'Compte Supabase')}</p>
+      <p class="config-note">${state.customPairs.length} paire${state.customPairs.length === 1 ? '' : 's'} personnelle${state.customPairs.length === 1 ? '' : 's'} synchronisée${state.customPairs.length === 1 ? '' : 's'}.</p>
+      ${state.authError ? `<p class="account-error" role="alert">${escapeHTML(state.authError)}</p>` : ''}
+      <button class="button button-secondary" id="sign-out-button">Se déconnecter</button>`;
+    document.querySelector('#sign-out-button').addEventListener('click', signOut);
+    return;
+  }
+  const signingUp = state.authMode === 'signup';
+  content.innerHTML = `
+    <p class="config-note">Tes paires personnelles seront privées à ton compte et synchronisées entre tes appareils.</p>
+    ${state.authMessage ? `<p class="account-status" role="status">${escapeHTML(state.authMessage)}</p>` : ''}
+    ${state.authError ? `<p class="account-error" role="alert">${escapeHTML(state.authError)}</p>` : ''}
+    <form class="account-form" id="auth-form">
+      <label>Adresse e-mail<input class="text-input" id="auth-email" type="email" autocomplete="email" required></label>
+      <label>Mot de passe<input class="text-input" id="auth-password" type="password" minlength="8" autocomplete="${signingUp ? 'new-password' : 'current-password'}" required></label>
+      <button class="button button-primary" ${state.authBusy ? 'disabled' : ''}>${state.authBusy ? 'Un instant…' : signingUp ? 'Créer mon compte' : 'Se connecter'}</button>
+    </form>
+    <button class="account-switch" id="toggle-auth-mode" ${state.authBusy ? 'disabled' : ''}>${signingUp ? 'Déjà un compte ? Se connecter' : 'Pas encore de compte ? S’inscrire'}</button>`;
+  document.querySelector('#auth-form').addEventListener('submit', submitAuthForm);
+  document.querySelector('#toggle-auth-mode').addEventListener('click', () => {
+    state.authMode = signingUp ? 'signin' : 'signup';
+    state.authMessage = '';
+    state.authError = '';
+    renderAccountDialog();
+  });
+}
+
+function openAccountDialog() {
+  renderAccountDialog();
+  document.querySelector('#account-dialog').showModal();
+}
+
+function loadSupabaseSdk() {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js';
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Impossible de charger le client Supabase. Vérifie ta connexion internet.'));
+    document.head.appendChild(script);
+  });
+}
+
+function applyAuthSession(session, loadWords = true) {
+  const nextUser = session?.user || null;
+  const changed = state.user?.id !== nextUser?.id;
+  state.user = nextUser;
+  if (changed) {
+    state.customPairs = [];
+    state.customWordError = '';
+    state.customWordsLoading = false;
+    state.customDetailsOpen = false;
+    state.customWordDraft = { white: '', black: '', category: 'Mes mots', note: '' };
+    if (nextUser && loadWords) window.setTimeout(loadCustomWordPairs, 0);
+    else if (!nextUser) state.includeCustomWords = true;
+  }
+  updateAccountButton();
+  refreshVisibleView();
+}
+
+async function initializeCloud() {
+  updateAccountButton();
+  if (!hasSupabaseConfig()) return;
+  state.cloudLoading = true;
+  updateAccountButton();
+  try {
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') await loadSupabaseSdk();
+    if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+      throw new Error('Le client Supabase ne s’est pas chargé. Vérifie ta connexion internet puis recharge la page.');
+    }
+    supabaseClient = window.supabase.createClient(supabaseConfig.url, supabaseConfig.publishableKey);
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) throw error;
+    state.user = data.session?.user || null;
+    updateAccountButton();
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      window.setTimeout(() => applyAuthSession(session), 0);
+    });
+    if (state.user) await loadCustomWordPairs();
+    else refreshVisibleView();
+  } catch (error) {
+    state.cloudError = error.message || 'Impossible de se connecter au service de comptes.';
+    console.error('Échec de l’initialisation Supabase.', error);
+    updateAccountButton();
+  } finally {
+    state.cloudLoading = false;
+    updateAccountButton();
+    if (document.querySelector('#account-dialog').open) renderAccountDialog();
+  }
+}
+
+async function submitAuthForm(event) {
+  event.preventDefault();
+  if (!supabaseClient) return;
+  const email = document.querySelector('#auth-email').value.trim();
+  const password = document.querySelector('#auth-password').value;
+  const signingUp = state.authMode === 'signup';
+  state.authBusy = true;
+  state.authError = '';
+  state.authMessage = '';
+  renderAccountDialog();
+  try {
+    const result = signingUp
+      ? await supabaseClient.auth.signUp({
+        email,
+        password,
+        options: { emailRedirectTo: `${window.location.origin}${window.location.pathname}` }
+      })
+      : await supabaseClient.auth.signInWithPassword({ email, password });
+    if (result.error) throw result.error;
+    if (signingUp && !result.data.session) {
+      state.authMode = 'signin';
+      state.authMessage = 'Compte créé. Confirme ton adresse e-mail avant de te connecter.';
+      return;
+    }
+    state.authMessage = '';
+    applyAuthSession(result.data.session, false);
+    await loadCustomWordPairs();
+    document.querySelector('#account-dialog').close();
+  } catch (error) {
+    state.authError = error.message || 'La connexion a échoué. Réessaie.';
+    console.error('Échec de l’authentification Supabase.', error);
+  } finally {
+    state.authBusy = false;
+    if (document.querySelector('#account-dialog').open) renderAccountDialog();
+  }
+}
+
+async function signOut() {
+  if (!supabaseClient) return;
+  state.authError = '';
+  try {
+    const { error } = await supabaseClient.auth.signOut();
+    if (error) throw error;
+    applyAuthSession(null, false);
+    document.querySelector('#account-dialog').close();
+  } catch (error) {
+    state.authError = error.message || 'La déconnexion a échoué.';
+    console.error('Échec de la déconnexion Supabase.', error);
+    renderAccountDialog();
+  }
+}
+
+async function loadCustomWordPairs() {
+  if (!supabaseClient || !state.user) return;
+  const userId = state.user.id;
+  state.customWordsLoading = true;
+  state.customWordError = '';
+  refreshVisibleView();
+  try {
+    const { data, error } = await supabaseClient
+      .from('custom_word_pairs')
+      .select('id, white_word, black_word, category, note')
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    if (state.user?.id !== userId) return;
+    state.customPairs = data.map((pair) => ({
+      id: pair.id,
+      white: pair.white_word,
+      black: pair.black_word,
+      category: pair.category,
+      note: pair.note || 'Paire personnalisée.'
+    }));
+  } catch (error) {
+    state.customWordError = error.message || 'Impossible de charger tes paires personnelles.';
+    console.error('Échec du chargement des paires personnalisées.', error);
+  } finally {
+    if (state.user?.id === userId) {
+      state.customWordsLoading = false;
+      refreshVisibleView();
+    }
+  }
+}
+
+async function saveCustomWord(event) {
+  event.preventDefault();
+  if (!supabaseClient || !state.user) return;
+  const white = document.querySelector('#custom-white-word').value.trim();
+  const black = document.querySelector('#custom-black-word').value.trim();
+  const category = document.querySelector('#custom-category').value.trim() || 'Mes mots';
+  const note = document.querySelector('#custom-note').value.trim() || 'Paire personnalisée.';
+  state.customWordDraft = { white, black, category, note };
+  const normalize = (word) => word.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('fr');
+  if (!white || !black || normalize(white) === normalize(black)) {
+    state.customWordError = 'Choisis deux mots différents.';
+    return renderSetup();
+  }
+  state.customWordsLoading = true;
+  state.customWordError = '';
+  renderSetup();
+  try {
+    const { error } = await supabaseClient.from('custom_word_pairs').insert({
+      user_id: state.user.id,
+      white_word: white,
+      black_word: black,
+      category,
+      note
+    });
+    if (error) throw error;
+    await loadCustomWordPairs();
+    state.customWordDraft = { white: '', black: '', category: 'Mes mots', note: '' };
+  } catch (error) {
+    state.customWordError = error.message || 'Impossible d’enregistrer cette paire.';
+    console.error('Échec de l’enregistrement d’une paire personnalisée.', error);
+  } finally {
+    state.customWordsLoading = false;
+    refreshVisibleView();
+  }
+}
+
+async function deleteCustomWord(id) {
+  if (!supabaseClient || !state.user) return;
+  const pair = state.customPairs.find((item) => item.id === id);
+  if (!pair || !window.confirm(`Supprimer la paire « ${pair.white} / ${pair.black} » ?`)) return;
+  state.customWordsLoading = true;
+  state.customWordError = '';
+  renderSetup();
+  try {
+    const { error } = await supabaseClient.from('custom_word_pairs').delete().eq('id', id);
+    if (error) throw error;
+    state.customPairs = state.customPairs.filter((item) => item.id !== id);
+  } catch (error) {
+    state.customWordError = error.message || 'Impossible de supprimer cette paire.';
+    console.error('Échec de la suppression d’une paire personnalisée.', error);
+  } finally {
+    state.customWordsLoading = false;
+    refreshVisibleView();
+  }
+}
+
+function renderCustomWordPanel() {
+  if (!state.user) {
+    const message = hasSupabaseConfig()
+      ? 'Connecte-toi pour enregistrer tes paires privées et les retrouver à chaque partie.'
+      : 'Configure Supabase pour créer un compte et synchroniser tes paires personnelles.';
+    const buttonText = hasSupabaseConfig() ? 'Connexion / inscription' : 'Configurer les comptes';
+    return `<div class="custom-word-panel">
+      <div class="legend-title">Mes mots personnalisés</div>
+      <p>${message}</p>
+      <button class="button button-secondary" id="custom-login-button">${buttonText}</button>
+    </div>`;
+  }
+  const pairRows = state.customPairs.length ? state.customPairs.map((pair) => `
+    <div class="custom-pair-row">
+      <span><strong>${escapeHTML(pair.white)}</strong> / <strong>${escapeHTML(pair.black)}</strong> · ${escapeHTML(pair.category)}</span>
+      <button class="remove-player" data-delete-pair="${escapeHTML(pair.id)}" aria-label="Supprimer la paire ${escapeHTML(pair.white)} et ${escapeHTML(pair.black)}">×</button>
+    </div>`).join('') : '<p>Aucune paire enregistrée pour le moment.</p>';
+  return `<div class="custom-word-panel">
+    <label class="custom-toggle"><input id="include-custom-pairs" type="checkbox" ${state.includeCustomWords ? 'checked' : ''}>
+      Inclure mes ${state.customPairs.length} paire${state.customPairs.length === 1 ? '' : 's'} dans la pioche
+    </label>
+    ${state.customWordError ? `<p class="setup-error" role="alert">${escapeHTML(state.customWordError)}</p>` : ''}
+    <details class="custom-word-details" ${state.customDetailsOpen ? 'open' : ''}>
+      <summary>Gérer mes paires personnelles</summary>
+      ${state.customWordsLoading ? '<p>Chargement de tes mots…</p>' : `<div class="custom-pair-list">${pairRows}</div>`}
+      <form class="custom-word-form" id="custom-word-form">
+        <input class="text-input" id="custom-white-word" maxlength="60" required value="${escapeHTML(state.customWordDraft.white)}" placeholder="Mot blanc" aria-label="Mot blanc personnalisé">
+        <input class="text-input" id="custom-black-word" maxlength="60" required value="${escapeHTML(state.customWordDraft.black)}" placeholder="Mot noir" aria-label="Mot noir personnalisé">
+        <input class="text-input" id="custom-category" maxlength="32" value="${escapeHTML(state.customWordDraft.category)}" placeholder="Thème" aria-label="Thème de la paire">
+        <textarea class="text-input" id="custom-note" maxlength="180" placeholder="La nuance entre les deux mots…" aria-label="Indice sur la nuance">${escapeHTML(state.customWordDraft.note)}</textarea>
+        <button class="button button-primary" ${state.customWordsLoading ? 'disabled' : ''}>Ajouter cette paire</button>
+      </form>
+    </details>
+  </div>`;
+}
+
 function renderSetup() {
-  const categories = ['Toutes', ...new Set(WORD_PAIRS.map((pair) => pair.category))];
-  const availablePairs = WORD_PAIRS.filter((pair) => state.category === 'Toutes' || pair.category === state.category);
+  const customCategories = state.user && state.includeCustomWords
+    ? state.customPairs.map((pair) => pair.category).filter((category) => category !== 'Toutes' && category !== 'Mes mots')
+    : [];
+  const categories = ['Toutes', ...new Set([...WORD_PAIRS.map((pair) => pair.category), ...customCategories])];
+  if (state.customPairs.length && !categories.includes('Mes mots')) categories.push('Mes mots');
+  if (!categories.includes(state.category)) state.category = 'Toutes';
+  const availablePairs = getSelectableWordPairs();
   const unplayedPairs = availablePairs.filter((pair) => !state.playedPairKeys.has(pairKey(pair)));
   const previewPool = unplayedPairs.length ? unplayedPairs : availablePairs;
-  const preview = previewPool[Math.floor(Math.random() * previewPool.length)];
+  const preview = previewPool.length ? previewPool[Math.floor(Math.random() * previewPool.length)] : {
+    white: 'Ajoute', black: 'tes mots', note: 'Tes paires personnelles apparaîtront ici.'
+  };
   const maxUndercover = Math.max(1, Math.min(4, state.players.length - 2 - Number(state.includeWhite)));
   state.undercoverCount = Math.min(state.undercoverCount, maxUndercover);
   const playerRows = state.players.map((player, index) => `
@@ -322,8 +650,8 @@ function renderSetup() {
         </div>
         ${state.error ? `<p class="setup-error" role="alert">${escapeHTML(state.error)}</p>` : ''}
         <div class="start-row">
-          <span class="start-hint">Pas de compte. Pas de réseau. Juste vous.</span>
-          <button class="button button-primary" id="start-game">Distribuer les rôles <span aria-hidden="true">→</span></button>
+          <span class="start-hint">Le compte est facultatif. Le mode local reste disponible.</span>
+          <button class="button button-primary" id="start-game" ${state.customWordsLoading ? 'disabled' : ''}>${state.customWordsLoading ? 'Chargement des mots…' : 'Distribuer les rôles'} <span aria-hidden="true">→</span></button>
         </div>
       </div>
 
@@ -339,6 +667,7 @@ function renderSetup() {
         </div>
         <p class="pair-note"><b>La nuance :</b> ${escapeHTML(preview.note)}</p>
         <div class="category-row"><span>${availablePairs.length} paires · ${unplayedPairs.length} inédites</span><select id="category-select" aria-label="Filtrer les mots par thème">${categories.map((category) => `<option ${state.category === category ? 'selected' : ''}>${escapeHTML(category)}</option>`).join('')}</select></div>
+        ${renderCustomWordPanel()}
         <div class="role-legend">
           <div class="legend-title">Trois façons de se faire démasquer</div>
           <div class="legend-items">
@@ -383,6 +712,19 @@ function renderSetup() {
     state.category = event.target.value;
     renderSetup();
   });
+  document.querySelector('#custom-login-button')?.addEventListener('click', openAccountDialog);
+  document.querySelector('#include-custom-pairs')?.addEventListener('change', (event) => {
+    state.includeCustomWords = event.target.checked;
+    if (!state.includeCustomWords && state.category !== 'Toutes' && !WORD_PAIRS.some((pair) => pair.category === state.category)) {
+      state.category = 'Toutes';
+    }
+    renderSetup();
+  });
+  document.querySelector('#custom-word-form')?.addEventListener('submit', saveCustomWord);
+  document.querySelectorAll('[data-delete-pair]').forEach((button) => button.addEventListener('click', () => deleteCustomWord(button.dataset.deletePair)));
+  document.querySelector('.custom-word-details')?.addEventListener('toggle', (event) => {
+    state.customDetailsOpen = event.currentTarget.open;
+  });
   document.querySelector('#start-game').addEventListener('click', startGame);
 }
 
@@ -396,7 +738,11 @@ function startGame() {
     state.error = 'Gardez au moins 2 citoyens dans la partie.';
     return renderSetup();
   }
-  const pairs = WORD_PAIRS.filter((pair) => state.category === 'Toutes' || pair.category === state.category);
+  const pairs = getSelectableWordPairs();
+  if (!pairs.length) {
+    state.error = 'Aucune paire disponible dans ce thème. Ajoute des mots ou choisis un autre thème.';
+    return renderSetup();
+  }
   const pair = drawWordPair(pairs);
   const roles = [
     ...Array(state.undercoverCount).fill('undercover'),
@@ -737,5 +1083,8 @@ document.querySelector('#confirm-elimination').addEventListener('click', () => {
   state.phase = 'results';
   render();
 });
+document.querySelector('#account-button').addEventListener('click', openAccountDialog);
+document.querySelector('#account-close').addEventListener('click', () => document.querySelector('#account-dialog').close());
 document.querySelector('#help-button').addEventListener('click', () => document.querySelector('#rules-dialog').showModal());
 render();
+initializeCloud();
